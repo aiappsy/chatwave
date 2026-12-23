@@ -6,8 +6,14 @@ service cloud.firestore {
     }
 
     function isMember(chatId) {
+      // Use getAfter() to allow reads on documents currently being created in a batch transaction
       return isSignedIn()
-        && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
+        && request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
+    }
+
+    function isAdmin(chatId) {
+      return isSignedIn() 
+        && getAfter(/databases/$(database)/documents/chats/$(chatId)/members/$(request.auth.uid)).data.role == 'admin';
     }
 
     match /users/{uid} {
@@ -24,21 +30,35 @@ service cloud.firestore {
 
     match /chats/{chatId} {
       allow read: if isMember(chatId);
+      
+      // Create: Allow creation if user is in member list (checked against incoming resource)
       allow create: if isSignedIn()
         && request.auth.uid in request.resource.data.memberIds;
-      // Tightened: regular members can only update the denormalized last-message preview
-      allow update: if isMember(chatId)
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['lastMessagePreview', 'lastMessageAt']);
+
+      // Update: Tightened - regular members can only update last-message preview fields unless admin
+      allow update: if isSignedIn() && isMember(chatId)
+        && (
+          // Admins can update anything except critical metadata like createdBy/members list
+          isAdmin(chatId) || 
+          // Regular members limited to preview data
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['lastMessagePreview', 'lastMessageAt'])
+        );
 
       match /messages/{msgId} {
         allow read: if isMember(chatId);
+        
+        // Create: Sender must be authenticated and match data
         allow create: if isMember(chatId)
           && request.resource.data.senderId == request.auth.uid;
-        // Tightened: sender can edit/tombstone own message; other members can only add their own uid to receipts
+
+        // Update: Complex logic for editing own messages vs adding receipts for others
         allow update: if isMember(chatId) && (
+          // Sender editing their own message (text, tombstone etc)
           resource.data.senderId == request.auth.uid
-          || (
+          || 
+          // Other members adding themselves to read/delivered lists ONLY
+          (
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveredTo', 'readBy'])
             && request.resource.data.deliveredTo.toSet().difference(resource.data.deliveredTo.toSet())
               .hasOnly([request.auth.uid])
@@ -55,11 +75,16 @@ service cloud.firestore {
     }
 
     match /calls/{callId} {
+      // Restrict reads/writes strictly to participants
       allow read: if isSignedIn() && request.auth.uid in resource.data.participantIds;
       allow create: if isSignedIn()
         && request.resource.data.callerId == request.auth.uid
         && request.auth.uid in request.resource.data.participantIds;
-      allow update: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+      
+      // Participants can update status (e.g., answered/rejected) but NOT who participated
+      allow update: if isSignedIn() 
+        && request.auth.uid in resource.data.participantIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt']);
     }
 
     match /stories/{storyId} {

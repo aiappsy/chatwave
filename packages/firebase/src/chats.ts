@@ -14,7 +14,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
   formatMessagePreview,
   type ChatSummary,
@@ -160,15 +160,17 @@ export function subscribeChatMessages(
   pageSize = 50
 ): Unsubscribe {
   const { db } = getFirebaseClients();
+  // Fetch the latest `pageSize` messages in descending order, then reverse
+  // for chronological (oldest → newest) rendering in the UI.
   const q = query(
     collection(db, 'chats', chatId, 'messages'),
-    orderBy('sentAt', 'asc'),
+    orderBy('sentAt', 'desc'),
     limit(pageSize)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const items: ExtendedMessage[] = snap.docs.map((d) => {
+      const items: ExtendedMessage[] = snap.docs.reverse().map((d) => {
         const data = d.data();
         return {
           id: d.id,
@@ -266,8 +268,25 @@ export async function markMessageRead(chatId: string, msgId: string, uid: string
 }
 
 export async function deleteMessageForAll(chatId: string, msgId: string): Promise<void> {
-  const { db } = getFirebaseClients();
-  await updateDoc(doc(db, 'chats', chatId, 'messages', msgId), {
+  const { db, storage } = getFirebaseClients();
+  const msgRef = doc(db, 'chats', chatId, 'messages', msgId);
+  const snap = await getDoc(msgRef);
+
+  // Remove the underlying Storage object before nulling out the reference,
+  // so deleted media doesn't linger as an orphan in Cloud Storage.
+  const storagePath = snap.exists() ? (snap.get('storagePath') as string | null | undefined) : null;
+  if (storagePath) {
+    try {
+      await deleteObject(ref(storage, storagePath));
+    } catch (err) {
+      // Ignore missing-object / permission errors here — Firestore metadata
+      // still needs to be cleared even if Storage cleanup failed.
+      // eslint-disable-next-line no-console
+      console.warn('[chatwave] Storage cleanup failed for', storagePath, err);
+    }
+  }
+
+  await updateDoc(msgRef, {
     deletedForAll: true,
     text: '',
     storagePath: null,

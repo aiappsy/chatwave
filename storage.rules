@@ -1,0 +1,22 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Allow users to read their own files and public chats if allowed by app logic (though storage rules focus on security)
+    // Here we restrict reads/writes to authenticated users generally, specific paths handled in code
+    
+    match /chats/{userId}/{allPaths=**} {
+      allow read: if request.auth != null;
+      // Users can upload to their own chat folder
+      allow write: if request.auth != null 
+        && request.auth.uid == userId
+        && request.resource.size < 20 * 1024 * 1024; // Max 20MB
+    }
+
+    match /profiles/{userId}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null 
+        && request.auth.uid == userId
+        && request.resource.size < 5 * 1024 * 1024; // Max 5MB for avatars
+    }
+  }
+}
