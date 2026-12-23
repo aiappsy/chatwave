@@ -1,0 +1,23 @@
+{
+  "name": "chatwave",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.4.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,mjs}\"",
+    "emulators": "firebase emulators:start"
+  },
+  "devDependencies": {
+    "prettier": "3.5.3",
+    "turbo": "2.5.0",
+    "typescript": "5.8.3"
+  }
+}

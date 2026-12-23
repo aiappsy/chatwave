@@ -1,0 +1,30 @@
+{
+  "name": "@chatwave/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3001",
+    "build": "next build",
+    "start": "next start --port 3001",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "node -e \"console.log('No web unit tests yet — Phase 1 adds Vitest & Playwright specs')\""
+  },
+  "dependencies": {
+    "@chatwave/firebase": "workspace:*",
+    "@chatwave/shared": "workspace:*",
+    "lucide-react": "0.503.0",
+    "next": "15.3.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@chatwave/config": "workspace:*",
+    "@tailwindcss/postcss": "4.1.4",
+    "@types/node": "22.14.1",
+    "@types/react": "19.1.2",
+    "@types/react-dom": "19.1.2",
+    "tailwindcss": "4.1.4",
+    "typescript": "5.8.3"
+  }
+}
